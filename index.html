@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2027 元旦快乐 · 致努尔兰</title>
+  <!--
+    ========================================================================
+    🎆 2027 元旦快乐 · 纯代码 3D 一镜到底烟花视觉大片 · 献给 努尔兰 🎆
+    设计特点：
+      - 零面板框、零冗长文字块，100% 纯代码三维透视渲染（自定义 3D 摄像机矩阵引擎）
+      - 丝滑一镜到底多视角运镜：
+          1. [地面平视推进] 贴地推进古风红灯笼广场，鎏金炮台喷射迎新地面火花
+          2. [破空大仰角仰视] 主礼花弹双螺旋金龙尾焰冲天而起，镜头低机位大仰角追拍
+          3. [云端平视伴飞环绕] 镜头追平礼花高度，高空平视 200° 丝滑环绕，孔明灯擦肩掠过
+          4. [极速推镜微距拉近] 抵近高空礼花核心，微距凝视金色能量脉动
+          5. [惊天绽放丝滑拉远] 礼花多层球状炸开（锦冠金柳+朱砂牡丹+五瓣红梅），镜头急速拉远全景
+          6. [天空绽放流光动画字 + 永动夜空] 粒子汇聚绽放出「2027 · 元旦快乐 · 祝 努尔兰 新年快乐」，
+             停留闪耀并持续呼吸律动；地面礼花源源不断升空绽放、孔明灯冉冉升起、江面波光倒影永不停歇！
+    ========================================================================
+  -->
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05030c;
+      font-family: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "PingFang SC", "Microsoft YaHei", serif;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #sceneCanvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      cursor: pointer;
+    }
+
+    /* 右上角极简纯色控制丸（无面板框、不遮挡画面） */
+    .hud-controls {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 10;
+      display: flex;
+      gap: 8px;
+    }
+
+    .hud-btn {
+      appearance: none;
+      background-color: #5e0d0d;
+      color: #ffd97d;
+      border: 1.5px solid #e6be68;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+      transition: transform 0.12s ease;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.94);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sceneCanvas"></canvas>
+
+  <div class="hud-controls">
+    <button type="button" class="hud-btn" id="replayBtn">↻ 重播运镜</button>
+    <button type="button" class="hud-btn" id="soundBtn">🔔 礼乐</button>
+  </div>
+
+  <script>
+    (function () {
+      const RECIPIENT = "努尔兰";
+
+      /* =================================================================
+       * 1. 纯代码 Web Audio 声效合成（升空呼啸、礼花浑厚鼓鸣、五声宫商角徵羽）
+       * ================================================================= */
+      let audioCtx = null;
+      let soundOn = true;
+      const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+
+      function getAudio() {
+        if (!soundOn) return null;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          if (!audioCtx) audioCtx = new AC();
+          if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+          return audioCtx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function playNote(freq, dur = 0.5, delay = 0, vol = 0.09) {
+        const ac = getAudio();
+        if (!ac) return;
+        try {
+          const t0 = ac.currentTime + delay;
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(0.0008, t0);
+          g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.03);
+        } catch (_) {}
+      }
+
+      function playBoom(intensity = 1.0) {
+        const ac = getAudio();
+        if (!ac) return;
+        try {
+          const t0 = ac.currentTime;
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(135 * intensity, t0);
+          osc.frequency.exponentialRampToValueAtTime(28, t0 + 0.55);
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.exponentialRampToValueAtTime(0.18 * intensity, t0 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.6);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.62);
+        } catch (_) {}
+      }
+
+      function playLaunchWhoosh() {
+        const ac = getAudio();
+        if (!ac) return;
+        try {
+          const t0 = ac.currentTime;
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(190, t0);
+          osc.frequency.exponentialRampToValueAtTime(680, t0 + 0.75);
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.8);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.82);
+        } catch (_) {}
+      }
+
+      function playGrandChord() {
+        [0, 2, 3, 4, 5].forEach((idx, i) => {
+          playNote(PENTATONIC[idx], 0.85, i * 0.11, 0.085);
+        });
+      }
+
+      const soundBtn = document.getElementById("soundBtn");
+      soundBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        soundOn = !soundOn;
+        soundBtn.textContent = soundOn ? "🔔 礼乐" : "🔕 静音";
+        if (soundOn) playGrandChord();
+      });
+
+      /* =================================================================
+       * 2. 画布与自适应三维透视摄像机引擎（支持仰视/平视/俯视/推拉/环绕）
+       * ================================================================= */
+      const canvas = document.getElementById("sceneCanvas");
+      const ctx = canvas.getContext("2d");
+
+      let width = 375;
+      let height = 667;
+      let dpr = 1;
+
+      function resize() {
+        width = Math.max(window.innerWidth || document.documentElement.clientWidth || 375, 280);
+        height = Math.max(window.innerHeight || document.documentElement.clientHeight || 500, 360);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      resize();
+      window.addEventListener("resize", resize);
+      window.addEventListener("orientationchange", () => setTimeout(resize, 150));
+
+      // 五次平滑阶跃曲线（一阶、二阶导数在端点均为 0，保证丝滑无折角）
+      function smootherstep(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * t * (t * (t * 6 - 15) + 10);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // 摄像机状态（双级指数阻尼滤波，确保任何运镜过渡如丝绸般顺滑）
+      const camRaw = { x: 26, y: 24, z: 155, tx: 0, ty: 14, tz: 0, fov: 60 };
+      const camMid = { ...camRaw };
+      const cam = { ...camRaw };
+
+      // 鼠标/触控微视差偏移
+      let pointerYaw = 0;
+      let pointerPitch = 0;
+      let targetPointerYaw = 0;
+      let targetPointerPitch = 0;
+
+      // 当前帧摄像机正交基
+      let basisF = [0, 0, -1];
+      let basisR = [1, 0, 0];
+      let basisU = [0, 1, 0];
+      let focalLen = 320;
+
+      function updateCameraBasis() {
+        let fx = cam.tx - cam.x;
+        let fy = cam.ty - cam.y;
+        let fz = cam.tz - cam.z;
+        const fl = Math.hypot(fx, fy, fz) || 1;
+        fx /= fl;
+        fy /= fl;
+        fz /= fl;
+
+        // U_world = (0, 1, 0), R = normalize(F x U_world) = normalize(-fz, 0, fx)
+        let rx = -fz;
+        let ry = 0;
+        let rz = fx;
+        let rl = Math.hypot(rx, ry, rz);
+        if (rl < 1e-4) {
+          rx = 1;
+          ry = 0;
+          rz = 0;
+          rl = 1;
+        }
+        rx /= rl;
+        rz /= rl;
+
+        // U = R x F
+        const ux = ry * fz - rz * fy;
+        const uy = rz * fx - rx * fz;
+        const uz = rx * fy - ry * fx;
+
+        basisF = [fx, fy, fz];
+        basisR = [rx, ry, rz];
+        basisU = [ux, uy, uz];
+
+        const minDim = Math.min(width, height * 0.85);
+        focalLen = (minDim * 0.5) / Math.tan((cam.fov * Math.PI) / 360);
+      }
+
+      function project3D(wx, wy, wz) {
+        const dx = wx - cam.x;
+        const dy = wy - cam.y;
+        const dz = wz - cam.z;
+        const zc = dx * basisF[0] + dy * basisF[1] + dz * basisF[2];
+        if (zc < 2.2) return null;
+        const xc = dx * basisR[0] + dy * basisR[1] + dz * basisR[2];
+        const yc = dx * basisU[0] + dy * basisU[1] + dz * basisU[2];
+        const s = focalLen / zc;
+        return {
+          x: width * 0.5 + xc * s,
+          y: height * 0.5 - yc * s,
+          scale: s,
+          depth: zc
+        };
+      }
+
+      /* =================================================================
+       * 3. 3D 场景元素构建：星空穹顶、地面古风红灯笼阵、远方飞檐城楼、孔明灯群
+       * ================================================================= */
+      const PALETTE = [
+        "#FFD97D",
+        "#FF3B30",
+        "#FF9F1C",
+        "#FFF3B0",
+        "#FF5D8F",
+        "#48CAE4",
+        "#80ED99"
+      ];
+
+      // 3D 苍穹繁星（分布在大球壳上，随仰视/平视/环绕真实旋转）
+      const stars3D = Array.from({ length: 240 }, () => {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.48 + 0.03; // 地平线以上半球
+        const R = 1800;
+        return {
+          x: R * Math.cos(phi) * Math.cos(theta),
+          y: R * Math.sin(phi) + 40,
+          z: R * Math.cos(phi) * Math.sin(theta),
+          size: Math.random() * 1.9 + 0.6,
+          phase: Math.random() * Math.PI * 2
+        };
+      });
+
+      // 地面迎新广场 12 盏传统大红宫灯立柱
+      const plazaLanterns = Array.from({ length: 12 }, (_, i) => {
+        const ang = (Math.PI * 2 * i) / 12;
+        const rad = 82;
+        return {
+          x: Math.cos(ang) * rad,
+          z: Math.sin(ang) * rad,
+          poleH: 24,
+          phase: i * 0.7
+        };
+      });
+
+      // 远方地平线古风飞檐楼阁剪影控制点（环绕远景，强化平视/仰视参照感）
+      const skylineTowers = Array.from({ length: 16 }, (_, i) => {
+        const ang = (Math.PI * 2 * i) / 16;
+        const dist = 820;
+        return {
+          ang,
+          x: Math.cos(ang) * dist,
+          z: Math.sin(ang) * dist,
+          w: 44 + (i % 3) * 18,
+          h: 38 + (i % 4) * 22
+        };
+      });
+
+      // 漫天冉冉升起的 3D 祈福孔明灯（永不停歇）
+      const skyLanterns = Array.from({ length: 34 }, (_, i) => spawnSkyLantern(true, i));
+
+      function spawnSkyLantern(randomHeight, seedIdx = 0) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 55 + Math.random() * 340;
+        return {
+          x: Math.cos(ang) * rad,
+          y: randomHeight ? 30 + Math.random() * 760 : 8 + Math.random() * 20,
+          z: Math.sin(ang) * rad - 40,
+          vy: 14 + Math.random() * 14,
+          driftPhase: Math.random() * Math.PI * 2 + seedIdx,
+          size: 4.8 + Math.random() * 3.2
+        };
+      }
+
+      /* =================================================================
+       * 4. 离屏像素采样：生成高空巨幅 3D 烟花字汇聚坐标
+       * ================================================================= */
+      const textTargets = [];
+      function buildSkyTextParticles() {
+        const off = document.createElement("canvas");
+        const ow = 720;
+        const oh = 520;
+        off.width = ow;
+        off.height = oh;
+        const octx = off.getContext("2d");
+
+        octx.clearRect(0, 0, ow, oh);
+        octx.textAlign = "center";
+        octx.textBaseline = "middle";
+
+        // 四行大字竖向舒展排布，手机竖屏与电脑横屏皆硕大清晰
+        octx.fillStyle = "#FFD97D";
+        octx.font = '900 132px "STKaiti", "KaiTi", "PingFang SC", serif';
+        octx.fillText("2027", ow / 2, 92);
+
+        octx.fillStyle = "#FF6B4A";
+        octx.font = 'bold 104px "STKaiti", "KaiTi", "PingFang SC", serif';
+        octx.fillText("元旦快乐", ow / 2, 224);
+
+        octx.fillStyle = "#FFE699";
+        octx.font = 'bold 84px "STKaiti", "KaiTi", "PingFang SC", serif';
+        octx.fillText(`祝 ${RECIPIENT}`, ow / 2, 346);
+
+        octx.fillStyle = "#FFD166";
+        octx.font = 'bold 76px "STKaiti", "KaiTi", "PingFang SC", serif';
+        octx.fillText("新年快乐", ow / 2, 454);
+
+        const img = octx.getImageData(0, 0, ow, oh).data;
+        const step = 6;
+        for (let py = 0; py < oh; py += step) {
+          for (let px = 0; px < ow; px += step) {
+            const idx = (py * ow + px) * 4;
+            const a = img[idx + 3];
+            if (a > 120) {
+              const r = img[idx];
+              const g = img[idx + 1];
+              const b = img[idx + 2];
+              const wx = ((px - ow / 2) / ow) * 236;
+              const wy = 650 + ((oh / 2 - py) / oh) * 216;
+              const wz = (Math.random() - 0.5) * 4;
+              textTargets.push({
+                tx: wx,
+                ty: wy,
+                tz: wz,
+                color: `rgb(${r},${g},${b})`,
+                phase: Math.random() * Math.PI * 2
+              });
+            }
+          }
+        }
+      }
+      buildSkyTextParticles();
+
+      /* =================================================================
+       * 5. 粒子与礼花系统：主礼花弹、3D 爆炸火花、文字汇聚粒子、背景持续烟花
+       * ================================================================= */
+      const sparks3D = [];
+      const shockRings3D = [];
+      const bgRockets3D = [];
+      let skyTextParticles = [];
+
+      // 主角礼花弹状态
+      const HERO_LAUNCH_T = 1.55;
+      const HERO_BURST_T = 7.25;
+      const TEXT_LAUNCH_T = 8.2;
+      const TEXT_BLOOM_T = 9.35;
+      const HERO_PEAK_Y = 675;
+
+      let seqTime = 0;
+      let heroLaunched = false;
+      let heroExploded = false;
+      let secondaryCrownDone = false;
+      let textCometLaunched = false;
+      let textBloomed = false;
+      let heroTrail = [];
+
+      function getHeroPos(t) {
+        if (t <= HERO_LAUNCH_T) return { x: 0, y: 6, z: 0 };
+        const u = Math.min(1, (t - HERO_LAUNCH_T) / (HERO_BURST_T - HERO_LAUNCH_T));
+        // 升空曲线：前段强劲冲刺，高空微减速蓄力
+        const easeOut = 1 - Math.pow(1 - u, 1.65);
+        const y = 6 + (HERO_PEAK_Y - 6) * easeOut;
+        // 微幅盘旋灵动轨迹
+        const spiralAmp = Math.sin(u * Math.PI) * 7.5;
+        const x = Math.cos(u * 14) * spiralAmp;
+        const z = Math.sin(u * 14) * spiralAmp;
+        return { x, y, z, u };
+      }
+
+      function addSpark3D(opts) {
+        sparks3D.push({
+          x: opts.x,
+          y: opts.y,
+          z: opts.z,
+          vx: opts.vx,
+          vy: opts.vy,
+          vz: opts.vz,
+          gravity: opts.gravity ?? 26,
+          drag: opts.drag ?? 0.965,
+          life: 0,
+          maxLife: opts.maxLife ?? 2.2,
+          color: opts.color || "#FFD97D",
+          size: opts.size ?? 2.4,
+          trailLen: opts.trailLen ?? 6,
+          trail: []
+        });
+      }
+
+      // 3D 多层帝国大礼花爆炸
+      function spawnHeroExplosion(cx, cy, cz) {
+        playBoom(1.3);
+        playGrandChord();
+
+        // 双层 3D 乾坤金环冲击波
+        shockRings3D.push({ x: cx, y: cy, z: cz, r: 4, maxR: 175, tiltX: 0.25, tiltZ: 0.1, alpha: 0.95, color: "#FFD97D" });
+        shockRings3D.push({ x: cx, y: cy, z: cz, r: 4, maxR: 135, tiltX: -0.5, tiltZ: 0.35, alpha: 0.8, color: "#FF4D3A" });
+
+        // 1) 外层 3D 锦冠金柳球 (280 颗长拖尾金星)
+        const goldCount = 280;
+        for (let i = 0; i < goldCount; i++) {
+          // 斐波那契球面均匀分布 + 微随机
+          const u = (i + 0.5) / goldCount;
+          const phi = Math.acos(1 - 2 * u);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * i + (Math.random() - 0.5) * 0.15;
+          const spd = 88 + Math.random() * 42;
+          addSpark3D({
+            x: cx,
+            y: cy,
+            z: cz,
+            vx: Math.sin(phi) * Math.cos(theta) * spd,
+            vy: Math.cos(phi) * spd,
+            vz: Math.sin(phi) * Math.sin(theta) * spd,
+            gravity: 22,
+            drag: 0.958,
+            maxLife: 2.5 + Math.random() * 0.9,
+            color: i % 5 === 0 ? "#FFF8D6" : "#FFD166",
+            size: 2.8,
+            trailLen: 8
+          });
+        }
+
+        // 2) 内层 3D 朱砂红与翠玉双色牡丹芯 (160 颗)
+        const coreCount = 160;
+        for (let i = 0; i < coreCount; i++) {
+          const u = (i + 0.5) / coreCount;
+          const phi = Math.acos(1 - 2 * u);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+          const spd = 48 + Math.random() * 24;
+          addSpark3D({
+            x: cx,
+            y: cy,
+            z: cz,
+            vx: Math.sin(phi) * Math.cos(theta) * spd,
+            vy: Math.cos(phi) * spd,
+            vz: Math.sin(phi) * Math.sin(theta) * spd,
+            gravity: 16,
+            drag: 0.965,
+            maxLife: 2.0 + Math.random() * 0.6,
+            color: i % 3 === 0 ? "#48CAE4" : "#FF3B30",
+            size: 2.4,
+            trailLen: 5
+          });
+        }
+      }
+
+      // 五瓣红梅子母弹环绕绽放
+      function spawnPlumBlossomCrown(cx, cy, cz) {
+        playBoom(0.85);
+        for (let b = 0; b < 5; b++) {
+          const ang = (Math.PI * 2 * b) / 5;
+          const bx = cx + Math.cos(ang) * 95;
+          const by = cy + (b % 2 === 0 ? 22 : -18);
+          const bz = cz + Math.sin(ang) * 55;
+          const col = PALETTE[b % PALETTE.length];
+
+          for (let i = 0; i < 42; i++) {
+            const th = (Math.PI * 2 * i) / 42;
+            const petal = 0.58 + 0.42 * Math.cos(5 * th);
+            const spd = (36 + Math.random() * 10) * petal;
+            addSpark3D({
+              x: bx,
+              y: by,
+              z: bz,
+              vx: Math.cos(th) * spd,
+              vy: Math.sin(th) * spd,
+              vz: (Math.random() - 0.5) * 18,
+              gravity: 14,
+              drag: 0.96,
+              maxLife: 1.7 + Math.random() * 0.4,
+              color: i % 4 === 0 ? "#FFF3B0" : col,
+              size: 2.1,
+              trailLen: 5
+            });
+          }
+        }
+      }
+
+      // 天空中绽放并凝聚为「2027 · 元旦快乐 · 祝 努尔兰 新年快乐」动态粒子字
+      function triggerSkyTextBloom() {
+        playBoom(1.15);
+        playGrandChord();
+        shockRings3D.push({
+          x: 0,
+          y: 655,
+          z: 0,
+          r: 8,
+          maxR: 210,
+          tiltX: 0.12,
+          tiltZ: 0,
+          alpha: 0.9,
+          color: "#FFD97D"
+        });
+
+        skyTextParticles = textTargets.map((t) => {
+          // 从中心 (0, 655, 0) 向四周先炸开再丝滑聚拢成字！
+          const ang = Math.random() * Math.PI * 2;
+          const elev = (Math.random() - 0.5) * Math.PI;
+          const burstR = 35 + Math.random() * 120;
+          return {
+            sx: Math.cos(ang) * Math.cos(elev) * burstR,
+            sy: 655 + Math.sin(elev) * burstR,
+            sz: Math.sin(ang) * Math.cos(elev) * burstR,
+            tx: t.tx,
+            ty: t.ty,
+            tz: t.tz,
+            color: t.color,
+            phase: t.phase,
+            age: 0
+          };
+        });
+      }
+
+      // 地面持续升空的背景/互动 3D 烟花（让画面永远鲜活灵动！）
+      function launchAmbientRocket3D(customX, customZ, customPeakY) {
+        const startX = customX ?? (Math.random() - 0.5) * 320;
+        const startZ = customZ ?? (-40 - Math.random() * 190);
+        const peakY = customPeakY ?? (510 + Math.random() * 230);
+        const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+        bgRockets3D.push({
+          x: startX,
+          y: 2,
+          z: startZ,
+          vx: (Math.random() - 0.5) * 14,
+          vy: 195 + Math.random() * 55,
+          vz: (Math.random() - 0.5) * 14,
+          peakY,
+          color,
+          trail: []
+        });
+      }
+
+      function explodeAmbientRocket(r) {
+        const second = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+        const style = Math.floor(Math.random() * 3);
+        const count = 64;
+        shockRings3D.push({
+          x: r.x,
+          y: r.y,
+          z: r.z,
+          r: 3,
+          maxR: 72,
+          tiltX: (Math.random() - 0.5) * 0.8,
+          tiltZ: (Math.random() - 0.5) * 0.8,
+          alpha: 0.65,
+          color: r.color
+        });
+
+        for (let i = 0; i < count; i++) {
+          const u = (i + 0.5) / count;
+          const phi = Math.acos(1 - 2 * u);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+          let spd = 42 + Math.random() * 26;
+          if (style === 1) {
+            spd = i % 2 === 0 ? 58 : 30;
+          }
+          addSpark3D({
+            x: r.x,
+            y: r.y,
+            z: r.z,
+            vx: Math.sin(phi) * Math.cos(theta) * spd,
+            vy: Math.cos(phi) * spd,
+            vz: Math.sin(phi) * Math.sin(theta) * spd,
+            gravity: 20,
+            drag: 0.962,
+            maxLife: 1.7 + Math.random() * 0.6,
+            color: i % 3 === 0 ? second : r.color,
+            size: 2.1,
+            trailLen: 5
+          });
+        }
+      }
+
+      /* =================================================================
+       * 6. 一镜到底多视角丝滑运镜编排器 (Ground -> 仰视 -> 平视环绕 -> 拉近 -> 拉远 -> 巡航)
+       * ================================================================= */
+      function computeTargetCamera(t) {
+        const hp = getHeroPos(Math.min(t, HERO_BURST_T));
+
+        if (t < HERO_LAUNCH_T) {
+          // 阶段1 [0 ~ 1.55s]：地面平视推进，聚焦鎏金炮台喷泉火花
+          const u = smootherstep(0, HERO_LAUNCH_T, t);
+          return {
+            x: lerp(34, 12, u),
+            y: lerp(26, 15, u),
+            z: lerp(155, 84, u),
+            tx: 0,
+            ty: lerp(14, 22, u),
+            tz: 0,
+            fov: lerp(60, 54, u)
+          };
+        }
+
+        if (t < 3.55) {
+          // 阶段2 [1.55 ~ 3.55s]：礼花冲天而起，低机位大仰角仰视追随（仰视！）
+          const u = smootherstep(HERO_LAUNCH_T, 3.55, t);
+          const ang = lerp(0.14, 0.95, u);
+          const rad = lerp(84, 108, u);
+          return {
+            x: Math.sin(ang) * rad,
+            y: lerp(15, 58, u), // 镜头保持在低处，抬头仰望高升的礼花！
+            z: Math.cos(ang) * rad,
+            tx: hp.x,
+            ty: hp.y + lerp(8, 18, u),
+            tz: hp.z,
+            fov: lerp(54, 64, u)
+          };
+        }
+
+        if (t < 5.65) {
+          // 阶段3 [3.55 ~ 5.65s]：镜头急速追云攀升，与礼花同高平视伴飞 + 丝滑环绕（平视！）
+          const u = smootherstep(3.55, 5.65, t);
+          const ang = lerp(0.95, 4.15, u); // 丝滑环绕约 180°
+          const rad = lerp(108, 86, u);
+          const camY = lerp(58, hp.y + 4, smootherstep(3.55, 4.45, t));
+          return {
+            x: hp.x + Math.sin(ang) * rad,
+            y: Math.max(camY, hp.y - 6 * (1 - u)), // 与烟花平齐平视伴飞！
+            z: hp.z + Math.cos(ang) * rad,
+            tx: hp.x,
+            ty: hp.y,
+            tz: hp.z,
+            fov: lerp(64, 56, u)
+          };
+        }
+
+        if (t < HERO_BURST_T) {
+          // 阶段4 [5.65 ~ 7.25s]：极速推镜微距拉近特写（镜头拉近！凝视即将炸开的金色礼花核）
+          const u = smootherstep(5.65, HERO_BURST_T, t);
+          const ang = lerp(4.15, 6.28, u); // 回到正面 Z>0 方向
+          const rad = lerp(86, 32, u); // 极近距离微距特写！
+          return {
+            x: hp.x + Math.sin(ang) * rad,
+            y: hp.y + lerp(4, 10, u),
+            z: hp.z + Math.cos(ang) * rad,
+            tx: hp.x,
+            ty: hp.y,
+            tz: hp.z,
+            fov: lerp(56, 45, u)
+          };
+        }
+
+        if (t < 10.2) {
+          // 阶段5 [7.25 ~ 10.2s]：高空惊天绽放，镜头丝滑拉远至恰当观赏距离（既见全景又让大字饱满硕大！）
+          const u = smootherstep(HERO_BURST_T, 9.8, t);
+          return {
+            x: Math.sin((t - HERO_BURST_T) * 0.25) * lerp(4, 15, u),
+            y: lerp(HERO_PEAK_Y + 10, 642, u),
+            z: lerp(32, 222, u),
+            tx: 0,
+            ty: lerp(HERO_PEAK_Y, 648, u),
+            tz: 0,
+            fov: lerp(45, 58, u)
+          };
+        }
+
+        // 阶段6 [10.2s ~ ∞]：柔和空中悬浮巡航，保持大字稳居中央且富有 3D 立体视差
+        const driftT = t - 10.2;
+        return {
+          x: Math.sin(driftT * 0.28) * 16 + pointerYaw * 24,
+          y: 642 + Math.sin(driftT * 0.44) * 9 + pointerPitch * 16,
+          z: 222 + Math.cos(driftT * 0.22) * 10,
+          tx: 0,
+          ty: 648,
+          tz: 0,
+          fov: 58
+        };
+      }
+
+      /* =================================================================
+       * 7. 重播与交互控制
+       * ================================================================= */
+      function resetCinematicShow() {
+        seqTime = 0;
+        heroLaunched = false;
+        heroExploded = false;
+        secondaryCrownDone = false;
+        textCometLaunched = false;
+        textBloomed = false;
+        heroTrail = [];
+        sparks3D.length = 0;
+        shockRings3D.length = 0;
+        bgRockets3D.length = 0;
+        skyTextParticles = [];
+
+        const initCam = computeTargetCamera(0);
+        Object.assign(camRaw, initCam);
+        Object.assign(camMid, initCam);
+        Object.assign(cam, initCam);
+      }
+
+      document.getElementById("replayBtn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        playGrandChord();
+        resetCinematicShow();
+      });
+
+      // 触控/鼠标移动微调高空视角，点击任意处从地面发射一枚额外 3D 礼花！
+      canvas.addEventListener("pointermove", (e) => {
+        targetPointerYaw = (e.clientX / width - 0.5) * 2;
+        targetPointerPitch = (0.5 - e.clientY / height) * 2;
+      });
+
+      canvas.addEventListener("pointerdown", (e) => {
+        getAudio();
+        const nx = (e.clientX / width - 0.5) * 240;
+        const py = 540 + (1 - e.clientY / height) * 210;
+        playLaunchWhoosh();
+        launchAmbientRocket3D(nx, -30 - Math.random() * 80, py);
+      });
+
+      /* =================================================================
+       * 8. 主渲染循环（全场景 3D 绘制：天空、远山城楼、广场红灯笼、江面水波倒影、礼花、流光字）
+       * ================================================================= */
+      let lastTime = performance.now();
+      let bgFireworkTimer = 0;
+
+      function drawGroundAndHorizon(t) {
+        // 绘制地平线远景光晕与飞檐古楼剪影（赋予仰视/平视强烈的空间参照！）
+        for (const tw of skylineTowers) {
+          const pBot = project3D(tw.x, 0, tw.z);
+          const pTop = project3D(tw.x, tw.h, tw.z);
+          if (!pBot || !pTop) continue;
+          const screenW = Math.max(4, tw.w * pBot.scale);
+          const screenH = Math.max(3, pBot.y - pTop.y);
+          if (pBot.x < -120 || pBot.x > width + 120) continue;
+
+          ctx.save();
+          ctx.fillStyle = "rgba(24, 10, 34, 0.85)";
+          ctx.strokeStyle = "rgba(230, 190, 104, 0.25)";
+          ctx.lineWidth = 1;
+          ctx.fillRect(pBot.x - screenW * 0.5, pTop.y, screenW, screenH);
+          // 传统飞檐挑角屋顶
+          ctx.beginPath();
+          ctx.moveTo(pBot.x - screenW * 0.68, pTop.y + 3);
+          ctx.quadraticCurveTo(pBot.x, pTop.y - screenH * 0.32, pBot.x + screenW * 0.68, pTop.y + 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 绘制地面迎新同心罗盘光环 (y = 0)
+        const rings = [32, 82, 145, 230];
+        for (const rad of rings) {
+          ctx.save();
+          ctx.strokeStyle = rad === 82 ? "rgba(255, 185, 90, 0.34)" : "rgba(180, 95, 80, 0.18)";
+          ctx.lineWidth = rad === 82 ? 1.6 : 1;
+          ctx.beginPath();
+          let started = false;
+          const segs = 48;
+          for (let i = 0; i <= segs; i++) {
+            const a = (Math.PI * 2 * i) / segs;
+            const pt = project3D(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+            if (!pt) {
+              started = false;
+              continue;
+            }
+            if (!started) {
+              ctx.moveTo(pt.x, pt.y);
+              started = true;
+            } else {
+              ctx.lineTo(pt.x, pt.y);
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 绘制中央雕花鎏金礼花炮台 (0, 0..10, 0)
+        const mBot = project3D(0, 0, 0);
+        const mTop = project3D(0, 11, 0);
+        if (mBot && mTop) {
+          const mw = Math.max(4, 9 * mBot.scale);
+          const mh = Math.max(4, mBot.y - mTop.y);
+          ctx.save();
+          ctx.fillStyle = "#B91C1C";
+          ctx.strokeStyle = "#FFD97D";
+          ctx.lineWidth = Math.max(1.2, 1.8 * mBot.scale);
+          ctx.fillRect(mBot.x - mw * 0.5, mTop.y, mw, mh);
+          ctx.strokeRect(mBot.x - mw * 0.5, mTop.y, mw, mh);
+          ctx.restore();
+        }
+
+        // 绘制广场 12 盏传统大红宫灯立柱与水面微光倒影
+        for (const pl of plazaLanterns) {
+          const swayX = pl.x + Math.sin(t * 1.8 + pl.phase) * 1.1;
+          const pBase = project3D(pl.x, 0, pl.z);
+          const pTop = project3D(swayX, pl.poleH, pl.z);
+          if (pBase && pTop && pBase.x > -60 && pBase.x < width + 60) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(230, 190, 104, 0.55)";
+            ctx.lineWidth = Math.max(1, 1.4 * pBase.scale);
+            ctx.beginPath();
+            ctx.moveTo(pBase.x, pBase.y);
+            ctx.lineTo(pTop.x, pTop.y);
+            ctx.stroke();
+
+            const lr = Math.max(2.2, 4.6 * pTop.scale);
+            const grad = ctx.createRadialGradient(pTop.x, pTop.y, lr * 0.2, pTop.x, pTop.y, lr * 2.8);
+            grad.addColorStop(0, "#FFF3B0");
+            grad.addColorStop(0.35, "#FF3B30");
+            grad.addColorStop(1, "rgba(255, 59, 48, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(pTop.x, pTop.y, lr * 2.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        seqTime += dt;
+
+        pointerYaw = lerp(pointerYaw, targetPointerYaw, 1 - Math.exp(-4 * dt));
+        pointerPitch = lerp(pointerPitch, targetPointerPitch, 1 - Math.exp(-4 * dt));
+
+        /* ---- 1. 更新丝滑双级阻尼摄像机 ---- */
+        const desiredCam = computeTargetCamera(seqTime);
+        Object.assign(camRaw, desiredCam);
+        const k1 = 1 - Math.exp(-6.5 * dt);
+        const k2 = 1 - Math.exp(-6.5 * dt);
+        for (const key of ["x", "y", "z", "tx", "ty", "tz", "fov"]) {
+          camMid[key] = lerp(camMid[key], camRaw[key], k1);
+          cam[key] = lerp(cam[key], camMid[key], k2);
+        }
+        updateCameraBasis();
+
+        /* ---- 2. 剧情时间轴事件触发 ---- */
+        // 阶段1 [0 ~ 1.55s]：地面炮台喷射金红迎新火花
+        if (seqTime < HERO_LAUNCH_T + 0.2) {
+          for (let i = 0; i < 4; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spread = 4 + Math.random() * 14;
+            addSpark3D({
+              x: (Math.random() - 0.5) * 2,
+              y: 10,
+              z: (Math.random() - 0.5) * 2,
+              vx: Math.cos(ang) * spread,
+              vy: 36 + Math.random() * 34,
+              vz: Math.sin(ang) * spread,
+              gravity: 48,
+              drag: 0.98,
+              maxLife: 0.65 + Math.random() * 0.35,
+              color: i % 2 === 0 ? "#FFD97D" : "#FF4D3A",
+              size: 2.0,
+              trailLen: 4
+            });
+          }
+        }
+
+        // 阶段2 [1.55s]：主礼花点火破空！
+        if (!heroLaunched && seqTime >= HERO_LAUNCH_T) {
+          heroLaunched = true;
+          playLaunchWhoosh();
+          shockRings3D.push({ x: 0, y: 2, z: 0, r: 2, maxR: 55, tiltX: Math.PI / 2, tiltZ: 0, alpha: 0.85, color: "#FFD97D" });
+        }
+
+        // 升空途中 [1.55 ~ 7.25s]：主礼花双螺旋金龙尾焰粒子
+        if (seqTime >= HERO_LAUNCH_T && seqTime < HERO_BURST_T) {
+          const hp = getHeroPos(seqTime);
+          heroTrail.push({ x: hp.x, y: hp.y, z: hp.z });
+          if (heroTrail.length > 26) heroTrail.shift();
+
+          for (let s = 0; s < 2; s++) {
+            const spinA = seqTime * 22 + s * Math.PI;
+            addSpark3D({
+              x: hp.x + Math.cos(spinA) * 2.2,
+              y: hp.y,
+              z: hp.z + Math.sin(spinA) * 2.2,
+              vx: Math.cos(spinA) * 11 + (Math.random() - 0.5) * 5,
+              vy: -18 - Math.random() * 16,
+              vz: Math.sin(spinA) * 11 + (Math.random() - 0.5) * 5,
+              gravity: 10,
+              drag: 0.95,
+              maxLife: 0.55 + Math.random() * 0.35,
+              color: s === 0 ? "#FFD97D" : "#FF5436",
+              size: 2.3,
+              trailLen: 4
+            });
+          }
+        }
+
+        // 阶段5 [7.25s]：主礼花高空惊天绽放！
+        if (!heroExploded && seqTime >= HERO_BURST_T) {
+          heroExploded = true;
+          heroTrail = [];
+          spawnHeroExplosion(0, HERO_PEAK_Y, 0);
+        }
+
+        // [8.05s]：五瓣红梅子母礼花环绕齐放
+        if (!secondaryCrownDone && seqTime >= 8.05) {
+          secondaryCrownDone = true;
+          spawnPlumBlossomCrown(0, HERO_PEAK_Y - 12, 0);
+        }
+
+        // [8.2s]：三枚鎏金礼花弹从地面齐射向天空中央，准备绽放文字
+        if (!textCometLaunched && seqTime >= TEXT_LAUNCH_T) {
+          textCometLaunched = true;
+          playLaunchWhoosh();
+          [-55, 0, 55].forEach((ox) => {
+            bgRockets3D.push({
+              x: ox,
+              y: 4,
+              z: 0,
+              vx: -ox * 0.65,
+              vy: 560,
+              vz: 0,
+              peakY: 655,
+              color: "#FFD97D",
+              silentBurst: true,
+              trail: []
+            });
+          });
+        }
+
+        // 阶段6 [9.35s]：天空中绽放出「2027 · 元旦快乐 · 祝 努尔兰 新年快乐」！
+        if (!textBloomed && seqTime >= TEXT_BLOOM_T) {
+          textBloomed = true;
+          triggerSkyTextBloom();
+        }
+
+        // 永动背景礼花：在文字绽放后持续从地面升空绽放，永不冷场！
+        if (seqTime > 9.8) {
+          bgFireworkTimer += dt;
+          if (bgFireworkTimer >= 1.25) {
+            bgFireworkTimer = 0;
+            const flankX = (Math.random() < 0.5 ? -1 : 1) * (95 + Math.random() * 140);
+            launchAmbientRocket3D(flankX, -65 - Math.random() * 150, 520 + Math.random() * 220);
+          }
+        }
+
+        /* ---- 3. 绘制深邃夜空背景 ---- */
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+        skyGrad.addColorStop(0, "#05030E");
+        skyGrad.addColorStop(0.6, "#0E0720");
+        skyGrad.addColorStop(1, "#1A0B24");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // 绘制 3D 苍穹繁星
+        for (const st of stars3D) {
+          const p = project3D(st.x, st.y, st.z);
+          if (!p || p.x < -10 || p.x > width + 10 || p.y < -10 || p.y > height + 10) continue;
+          const tw = 0.35 + 0.65 * Math.abs(Math.sin(seqTime * 1.8 + st.phase));
+          ctx.fillStyle = `rgba(255, 244, 210, ${tw})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, st.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 绘制地面广场、远方古风飞檐与大红宫灯
+        drawGroundAndHorizon(seqTime);
+
+        // 开启加法混合发光模式，令所有烟花、孔明灯与水波倒影流光溢彩！
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        /* ---- 4. 更新并绘制漫天 3D 祈福孔明灯（永动升空） ---- */
+        for (let i = 0; i < skyLanterns.length; i++) {
+          const sl = skyLanterns[i];
+          sl.y += sl.vy * dt;
+          sl.x += Math.sin(seqTime * 0.7 + sl.driftPhase) * 4.5 * dt;
+          if (sl.y > 860) {
+            skyLanterns[i] = spawnSkyLantern(false, i);
+            continue;
+          }
+          const p = project3D(sl.x, sl.y, sl.z);
+          if (!p || p.x < -40 || p.x > width + 40 || p.y < -40 || p.y > height + 40) continue;
+          const r = Math.max(1.8, sl.size * p.scale);
+          const flicker = 0.82 + 0.18 * Math.sin(seqTime * 4 + sl.driftPhase);
+
+          const g = ctx.createRadialGradient(p.x, p.y, r * 0.15, p.x, p.y, r * 2.4);
+          g.addColorStop(0, `rgba(255, 248, 210, ${0.95 * flicker})`);
+          g.addColorStop(0.42, `rgba(255, 145, 30, ${0.65 * flicker})`);
+          g.addColorStop(1, "rgba(210, 40, 20, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        /* ---- 5. 绘制升空中的主礼花弹核心与彗星长尾 ---- */
+        if (seqTime >= HERO_LAUNCH_T && seqTime < HERO_BURST_T) {
+          const hp = getHeroPos(seqTime);
+          // 尾迹折线
+          if (heroTrail.length > 1) {
+            ctx.strokeStyle = "rgba(255, 210, 110, 0.85)";
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            let started = false;
+            for (const pt3 of heroTrail) {
+              const p2 = project3D(pt3.x, pt3.y, pt3.z);
+              if (!p2) {
+                started = false;
+                continue;
+              }
+              if (!started) {
+                ctx.moveTo(p2.x, p2.y);
+                started = true;
+              } else {
+                ctx.lineTo(p2.x, p2.y);
+              }
+            }
+            ctx.stroke();
+          }
+
+          // 礼花核心耀斑（拉近特写时呈现璀璨脉动光球！）
+          const pHero = project3D(hp.x, hp.y, hp.z);
+          if (pHero) {
+            const pulse = 1 + 0.22 * Math.sin(seqTime * 26);
+            const coreR = Math.max(6, 11 * pHero.scale * pulse);
+            const hg = ctx.createRadialGradient(pHero.x, pHero.y, coreR * 0.1, pHero.x, pHero.y, coreR * 3.2);
+            hg.addColorStop(0, "#FFFFFF");
+            hg.addColorStop(0.28, "#FFE082");
+            hg.addColorStop(0.65, "rgba(255, 75, 45, 0.55)");
+            hg.addColorStop(1, "rgba(255, 45, 20, 0)");
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.arc(pHero.x, pHero.y, coreR * 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        /* ---- 6. 更新并绘制持续从地面升空的 3D 助兴礼花弹 ---- */
+        for (let i = bgRockets3D.length - 1; i >= 0; i--) {
+          const br = bgRockets3D[i];
+          br.trail.push({ x: br.x, y: br.y, z: br.z });
+          if (br.trail.length > 10) br.trail.shift();
+
+          br.x += br.vx * dt;
+          br.y += br.vy * dt;
+          br.z += br.vz * dt;
+          br.vy -= 26 * dt;
+
+          if (br.trail.length > 1) {
+            ctx.strokeStyle = br.color;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            let st = false;
+            for (const tpt of br.trail) {
+              const p2 = project3D(tpt.x, tpt.y, tpt.z);
+              if (!p2) {
+                st = false;
+                continue;
+              }
+              if (!st) {
+                ctx.moveTo(p2.x, p2.y);
+                st = true;
+              } else {
+                ctx.lineTo(p2.x, p2.y);
+              }
+            }
+            ctx.stroke();
+          }
+
+          if (br.vy <= 10 || br.y >= br.peakY) {
+            if (!br.silentBurst) explodeAmbientRocket(br);
+            bgRockets3D.splice(i, 1);
+          }
+        }
+
+        /* ---- 7. 更新并绘制 3D 冲击波金环 ---- */
+        for (let i = shockRings3D.length - 1; i >= 0; i--) {
+          const sr = shockRings3D[i];
+          sr.r += (sr.maxR - sr.r) * (1 - Math.exp(-4.2 * dt)) + 18 * dt;
+          sr.alpha -= 0.72 * dt;
+          if (sr.alpha <= 0.02 || sr.r >= sr.maxR) {
+            shockRings3D.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = sr.color;
+          ctx.globalAlpha = Math.max(0, sr.alpha);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          let st = false;
+          const segs = 40;
+          const cX = Math.cos(sr.tiltX);
+          const sX = Math.sin(sr.tiltX);
+          for (let k = 0; k <= segs; k++) {
+            const a = (Math.PI * 2 * k) / segs;
+            const lx = Math.cos(a) * sr.r;
+            const lz = Math.sin(a) * sr.r;
+            const wy = sr.y + lz * sX;
+            const wz = sr.z + lz * cX;
+            const p2 = project3D(sr.x + lx, wy, wz);
+            if (!p2) {
+              st = false;
+              continue;
+            }
+            if (!st) {
+              ctx.moveTo(p2.x, p2.y);
+              st = true;
+            } else {
+              ctx.lineTo(p2.x, p2.y);
+            }
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        /* ---- 8. 更新并绘制所有 3D 爆炸火花粒子（含江面水波微光倒影！） ---- */
+        for (let i = sparks3D.length - 1; i >= 0; i--) {
+          const sp = sparks3D[i];
+          sp.life += dt;
+          if (sp.life >= sp.maxLife) {
+            sparks3D.splice(i, 1);
+            continue;
+          }
+
+          sp.trail.push({ x: sp.x, y: sp.y, z: sp.z });
+          if (sp.trail.length > sp.trailLen) sp.trail.shift();
+
+          const dragFactor = Math.pow(sp.drag, dt * 60);
+          sp.vx *= dragFactor;
+          sp.vy = sp.vy * dragFactor - sp.gravity * dt;
+          sp.vz *= dragFactor;
+
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.z += sp.vz * dt;
+          if (sp.y < 0.5) {
+            sp.y = 0.5;
+            sp.vy *= -0.35;
+          }
+
+          const alpha = Math.max(0, 1 - sp.life / sp.maxLife);
+          const pNow = project3D(sp.x, sp.y, sp.z);
+          if (!pNow || pNow.x < -50 || pNow.x > width + 50 || pNow.y < -50 || pNow.y > height + 50) continue;
+
+          ctx.globalAlpha = alpha;
+          if (sp.trail.length > 1) {
+            ctx.strokeStyle = sp.color;
+            ctx.lineWidth = Math.max(0.9, sp.size * pNow.scale * 0.42);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            let st = false;
+            for (const tp of sp.trail) {
+              const pt2 = project3D(tp.x, tp.y, tp.z);
+              if (!pt2) {
+                st = false;
+                continue;
+              }
+              if (!st) {
+                ctx.moveTo(pt2.x, pt2.y);
+                st = true;
+              } else {
+                ctx.lineTo(pt2.x, pt2.y);
+              }
+            }
+            ctx.lineTo(pNow.x, pNow.y);
+            ctx.stroke();
+          }
+
+          const dotR = Math.max(1.0, sp.size * pNow.scale * 0.55);
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(pNow.x, pNow.y, dotR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 江面水波镜像微光倒影 (y -> -y)
+          if (i % 4 === 0 && sp.y < 260) {
+            const pRef = project3D(sp.x + Math.sin(seqTime * 6 + i) * 3, -sp.y * 0.45, sp.z);
+            if (pRef && pRef.y > 0 && pRef.y < height) {
+              ctx.globalAlpha = alpha * 0.22;
+              ctx.fillRect(pRef.x - dotR * 1.6, pRef.y, dotR * 3.2, Math.max(1, dotR * 0.7));
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        /* ---- 9. 绘制天空中绽放的巨幅清晰流光动画大字（粒子聚拢 -> 融合成锐利鎏金大字 + 流动金辉，绝无刺眼噪点遮字！） ---- */
+        if (textBloomed) {
+          const bloomElapsed = seqTime - TEXT_BLOOM_T;
+          // 前 1.25 秒火花粒子从爆炸中心丝滑飞入笔画位置
+          const morph = smootherstep(0, 1.25, bloomElapsed);
+          // 粒子聚拢到位后平滑隐退融合为实心锐利鎏金大字，避免光点闪烁看不清笔画！
+          const particleAlpha = 1 - smootherstep(0.95, 1.65, bloomElapsed);
+
+          // 从大字底部边缘轻轻飘落流金星雨（置于文字后方与下方，绝不遮挡字面）
+          if (bloomElapsed > 1.2 && Math.random() < 0.55) {
+            addSpark3D({
+              x: (Math.random() - 0.5) * 210,
+              y: 560 + Math.random() * 165,
+              z: -14,
+              vx: (Math.random() - 0.5) * 5,
+              vy: -6 - Math.random() * 9,
+              vz: (Math.random() - 0.5) * 4,
+              gravity: 8,
+              drag: 0.985,
+              maxLife: 1.0 + Math.random() * 0.6,
+              color: Math.random() < 0.6 ? "#FFE699" : "#FF9F1C",
+              size: 1.4,
+              trailLen: 3
+            });
+          }
+
+          // 阶段 A：聚拢过程中的烟花星点（聚拢完成后完全融化进实心字体，不再闪烁干扰阅读）
+          if (particleAlpha > 0.01 && skyTextParticles.length > 0) {
+            for (let i = 0; i < skyTextParticles.length; i++) {
+              const pt = skyTextParticles[i];
+              const wx = lerp(pt.sx, pt.tx, morph);
+              const wy = lerp(pt.sy, pt.ty, morph);
+              const wz = lerp(pt.sz, pt.tz, morph);
+              const p2 = project3D(wx, wy, wz);
+              if (!p2) continue;
+
+              ctx.globalAlpha = particleAlpha * 0.9;
+              ctx.fillStyle = pt.color;
+              const r = Math.max(1.1, 1.6 * p2.scale * 0.85);
+              ctx.beginPath();
+              ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          // 阶段 B：硕大、锐利、高对比度立体鎏金流光书法大字（带深色描边衬底 + 丝滑扫光动画，一目了然！）
+          if (bloomElapsed > 0.5) {
+            const textAlpha = smootherstep(0.5, 1.35, bloomElapsed);
+            const floatY = Math.sin(seqTime * 1.6) * 2.2;
+            const centerP = project3D(0, 650 + floatY, 0);
+
+            if (centerP) {
+              const unitPx = centerP.scale;
+              ctx.save();
+              ctx.globalCompositeOperation = "source-over";
+              ctx.globalAlpha = textAlpha;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.lineJoin = "round";
+              ctx.miterLimit = 2;
+
+              // 动态流光渐变扫光：金色高光带柔和掠过字面，既鲜活灵动又让笔画 100% 清晰稳健！
+              const sheenShift = ((seqTime * 0.38) % 1.6) - 0.3;
+              const gradLeft = width * 0.12;
+              const gradRight = width * 0.88;
+              const goldGrad = ctx.createLinearGradient(gradLeft, 0, gradRight, 0);
+              const s0 = Math.max(0, Math.min(1, sheenShift - 0.18));
+              const s1 = Math.max(0, Math.min(1, sheenShift));
+              const s2 = Math.max(0, Math.min(1, sheenShift + 0.18));
+              goldGrad.addColorStop(0, "#FFD166");
+              if (s0 > 0 && s0 < 1) goldGrad.addColorStop(s0, "#FFC845");
+              if (s1 > 0 && s1 < 1) goldGrad.addColorStop(s1, "#FFFDF2");
+              if (s2 > 0 && s2 < 1) goldGrad.addColorStop(s2, "#FFD166");
+              goldGrad.addColorStop(1, "#FFAE33");
+
+              const rows = [
+                { text: "2027", wy: 722, worldFs: 56, strokeColor: "#240508", glow: "#FF7B00", useGold: true },
+                { text: "元旦快乐", wy: 666, worldFs: 45, strokeColor: "#240508", glow: "#D91E18", useGold: true },
+                { text: `祝 ${RECIPIENT}`, wy: 615, worldFs: 36, strokeColor: "#240508", glow: "#B91C1C", useGold: false },
+                { text: "新年快乐", wy: 569, worldFs: 33, strokeColor: "#240508", glow: "#D91E18", useGold: true }
+              ];
+
+              for (const row of rows) {
+                const pRow = project3D(0, row.wy + floatY, 0);
+                if (!pRow) continue;
+                const pxSize = Math.max(24, Math.round(row.worldFs * unitPx));
+                ctx.font = `900 ${pxSize}px "STKaiti", "KaiTi", "Kaiti SC", "PingFang SC", "Microsoft YaHei", serif`;
+
+                // 1) 外发光烘托喜庆氛围
+                ctx.shadowColor = row.glow;
+                ctx.shadowBlur = Math.round(pxSize * 0.28);
+
+                // 2) 深色厚实描边：彻底隔绝背景烟花干扰，笔画边缘刀刻般清晰！
+                ctx.strokeStyle = row.strokeColor;
+                ctx.lineWidth = Math.max(5, pxSize * 0.14);
+                ctx.strokeText(row.text, pRow.x, pRow.y);
+
+                // 3) 内层亮金细描边 + 饱满流光填充
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = row.useGold ? goldGrad : "#FFF6D6";
+                ctx.fillText(row.text, pRow.x, pRow.y);
+              }
+
+              ctx.restore();
+            }
+          }
+        }
+
+        ctx.restore();
+        requestAnimationFrame(frame);
+      }
+
+      resetCinematicShow();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
